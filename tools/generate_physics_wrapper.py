@@ -17,20 +17,21 @@ MANIFEST = ROOT / "src/Physics.exports"
 
 STRUCT_TYPES = {1: "uint8_t", 2: "uint16_t", 4: "uint32_t", 8: "uint64_t"}
 
-SET_EXPAND = "?SetExpandStub@HkBuffer@@SAXP6APEAXP6APEAXPEAU1@PEAXH@Z01H@Z@Z"
-HK_INIT = "?HkInit@HkMainSystem@@SAXAEBUHkMainCinfo@1@@Z"
-SET_DELETION = "?SetColliderDeletionCallback@@YAXP6AXPEBVhknpShape@@@Z@Z"
-CREATE_DEBUG_DRAW = "?CreateDebugDrawSystem@HkSession@@QEAAPEAVHkDebugProcessManager@@AEBUDebugDrawImplementationTable@@PEAX@Z"
-CREATE_CHARACTER = "?Create@HkCharacterController@@SAPEAV1@AEBUHkCharacterControllerCinfo@@@Z"
-SESSION_CTOR = "??0HkSession@@QEAA@AEBUHkSessionCinfo@0@@Z"
+# 4.2 renamed the native Hk* classes to vr*; each special entry point lists every known name.
+SET_EXPAND = {"?SetExpandStub@HkBuffer@@SAXP6APEAXP6APEAXPEAU1@PEAXH@Z01H@Z@Z", "?setExpandStub@vrBuffer@@SAXP6APEAXP6APEAXPEAU1@PEAXH@Z01H@Z@Z"}
+HK_INIT = {"?HkInit@HkMainSystem@@SAXAEBUHkMainCinfo@1@@Z", "?hkInit@vrMainSystem@@SAXAEBUMainCinfo@1@@Z"}
+SET_DELETION = {"?SetColliderDeletionCallback@@YAXP6AXPEBVhknpShape@@@Z@Z", "?setColliderDeletionCallback@vrColliders@@SAXP6AXPEBVhknpShape@@@Z@Z"}
+CREATE_DEBUG_DRAW = {"?CreateDebugDrawSystem@HkSession@@QEAAPEAVHkDebugProcessManager@@AEBUDebugDrawImplementationTable@@PEAX@Z", "?createDebugDrawSystem@vrSession@@QEAAPEAVvrDebugProcessManager@@AEBUvrDebugDrawImplementationTable@@PEAX@Z"}
+CREATE_CHARACTER = {"?Create@HkCharacterController@@SAPEAV1@AEBUHkCharacterControllerCinfo@@@Z", "?create@vrCharacterController@@SAPEAV1@AEBUvrCharacterControllerCinfo@@@Z"}
+SESSION_CTOR = {"??0HkSession@@QEAA@AEBUHkSessionCinfo@0@@Z", "??0vrSession@@QEAA@AEBUSessionCinfo@0@@Z"}
 # Overwritten from the decompiled HkSessionCinfo layout when run on a game version.
 session_cinfo_size = 112
-SESSION_DTOR = "??1HkSession@@QEAA@XZ"
-ALLOCATE_WORLD = "?AllocateWorld@HkSession@@QEAAAEAVhknpWorld@@_NAEBVhkVector4d@@1H@Z"
-RELEASE_WORLD = "?ReleaseWorld@HkSession@@QEAAXAEAVhknpWorld@@@Z"
-SUBSCRIBE_MUTATION = "?SubscribeToMutation@@YAXPEBVhknpShape@@PEAX@Z"
-UNSUBSCRIBE_MUTATION = "?UnsubscribeFromMutation@@YAXPEBVhknpShape@@PEAX@Z"
-SET_CHARACTER_BODY_INFO = "?SetBodyInfo@HkCharacterController@@QEAAXAEBUBodyInfoPackf@@M_N@Z"
+SESSION_DTOR = {"??1HkSession@@QEAA@XZ", "??1vrSession@@QEAA@XZ"}
+ALLOCATE_WORLD = {"?AllocateWorld@HkSession@@QEAAAEAVhknpWorld@@_NAEBVhkVector4d@@1H@Z", "?allocateWorld@vrSession@@QEAAAEAVhknpWorld@@_NAEBVhkVector4d@@1H@Z"}
+RELEASE_WORLD = {"?ReleaseWorld@HkSession@@QEAAXAEAVhknpWorld@@@Z", "?releaseWorld@vrSession@@QEAAXAEAVhknpWorld@@@Z"}
+SUBSCRIBE_MUTATION = {"?SubscribeToMutation@@YAXPEBVhknpShape@@PEAX@Z", "?subscribeToMutation@vrColliders@@SAXPEBVhknpShape@@PEAX@Z"}
+UNSUBSCRIBE_MUTATION = {"?UnsubscribeFromMutation@@YAXPEBVhknpShape@@PEAX@Z", "?unsubscribeFromMutation@vrColliders@@SAXPEBVhknpShape@@PEAX@Z"}
+SET_CHARACTER_BODY_INFO = {"?SetBodyInfo@HkCharacterController@@QEAAXAEBUBodyInfoPackf@@M_N@Z", "?setBodyInfo@vrCharacterController@@QEAAXAEBUvrBodyInfoPackf@@M_N@Z"}
 
 PRIMITIVES = {
     "void": "void", "bool": "bool4", "byte": "u1", "sbyte": "i1",
@@ -40,7 +41,7 @@ PRIMITIVES = {
     "string": "str",
 }
 BYTE_ENUMS = {
-    "HkLayerInteractionInteractType", "HkLog.Level", "Level",
+    "HkLayerInteractionInteractType", "VrLayerInteractionInteractType", "HkLog.Level", "Level",
     "HknpConnectivityGraph.CompressedIntArray.IntSize", "IntSize", "HknpLevelOfDetail",
     "VrBodyPartProvider", "VrDestructionIgnoredReason", "VrDestructionManifoldFlags",
 }
@@ -58,8 +59,11 @@ INTEGER_STRUCTS = {
     "HknpBodyId.__Internal": 8, "HknpConstraintId.__Internal": 8,
     "HknpCollisionFlags.__Internal": 8, "HknpMotionId.__Internal": 4,
     "HknpMaterialId.__Internal": 2, "HknpBodyQualityId.__Internal": 1,
-    "__Internal": 1, "MotionSharing.BodyPartId": 4, "BodyPartId": 4,
+    "MotionSharing.BodyPartId": 4, "BodyPartId": 4,
     "HkSimplificationParameters.__Internal": 8,
+    "VrSimplificationParameters.__Internal": 8,
+    # Last, because lower_type takes the first suffix match and every entry above ends in __Internal.
+    "__Internal": 1,
 }
 
 
@@ -339,7 +343,7 @@ def emit(signatures):
             if param["kind"] == "struct" and param.get("size", 0) > 8:
                 lines.append(f"    alignas(16) {cpp_type(param)} {param_name}_pe = {param_name};")
         first = names[0] if names else None
-        if entry_point == SESSION_CTOR:
+        if entry_point in SESSION_CTOR:
             lines += [
                 f"    alignas(void *) uint8_t cinfo[{session_cinfo_size}];",
                 f"    std::memcpy(cinfo, {names[1]}, sizeof(cinfo));",
@@ -348,7 +352,7 @@ def emit(signatures):
                 "        *reinterpret_cast<void **>(cinfo) = reinterpret_cast<void *>(&contact_impulse_bridge);",
                 f"    {names[1]} = cinfo;",
             ]
-        elif entry_point == CREATE_DEBUG_DRAW:
+        elif entry_point in CREATE_DEBUG_DRAW:
             lines += [
                 "    void *callbacks[7];",
                 "    std::memcpy(callbacks, table, sizeof(callbacks));",
@@ -356,18 +360,18 @@ def emit(signatures):
                 "        callback = reinterpret_cast<void *>(&debug_draw_bridge);",
                 "    table = callbacks;",
             ]
-        elif entry_point in {SUBSCRIBE_MUTATION, UNSUBSCRIBE_MUTATION}:
+        elif entry_point in SUBSCRIBE_MUTATION | UNSUBSCRIBE_MUTATION:
             lines += [
                 f"    sysv_mutation_callback = {names[1]};",
                 f"    {names[1]} = {names[1]} ? reinterpret_cast<void *>(&mutation_bridge) : nullptr;",
             ]
-        elif entry_point == SET_CHARACTER_BODY_INFO:
+        elif entry_point in SET_CHARACTER_BODY_INFO:
             lines.append(f"    *reinterpret_cast<void ***>({first}) = character_original_vtable;")
-        elif entry_point == SET_EXPAND:
+        elif entry_point in SET_EXPAND:
             lines += [f"    sysv_expand_callback = {first};", f"    {first} = reinterpret_cast<void *>(&expand_bridge);"]
-        elif entry_point == SET_DELETION:
+        elif entry_point in SET_DELETION:
             lines += [f"    sysv_deletion_callback = {first};", f"    {first} = reinterpret_cast<void *>(&deletion_bridge);"]
-        elif entry_point == HK_INIT:
+        elif entry_point in HK_INIT:
             lines += [
                 "    uint8_t cinfo[88];",
                 f"    std::memcpy(cinfo, {first}, sizeof(cinfo));",
@@ -378,7 +382,7 @@ def emit(signatures):
                 f"    {first} = cinfo;",
             ]
         call = f"p{name}({arguments})"
-        if entry_point == SESSION_CTOR:
+        if entry_point in SESSION_CTOR:
             lines += [
                 f"    void *result = {call};",
                 "    if (result && callback) {",
@@ -387,7 +391,7 @@ def emit(signatures):
                 "    }",
                 "    return result;",
             ]
-        elif entry_point == ALLOCATE_WORLD:
+        elif entry_point in ALLOCATE_WORLD:
             lines += [
                 f"    void *result = {call};",
                 "    if (result) {",
@@ -398,7 +402,7 @@ def emit(signatures):
                 "    }",
                 "    return result;",
             ]
-        elif entry_point == RELEASE_WORLD:
+        elif entry_point in RELEASE_WORLD:
             lines += [
                 "    {",
                 "        std::lock_guard<std::mutex> lock(contact_mutex);",
@@ -406,7 +410,7 @@ def emit(signatures):
                 "    }",
                 f"    {call};",
             ]
-        elif entry_point == SESSION_DTOR:
+        elif entry_point in SESSION_DTOR:
             lines += [
                 "    {",
                 "        std::lock_guard<std::mutex> lock(contact_mutex);",
@@ -420,7 +424,7 @@ def emit(signatures):
                 "    }",
                 f"    {call};",
             ]
-        elif entry_point == CREATE_CHARACTER:
+        elif entry_point in CREATE_CHARACTER:
             lines += [
                 f"    void *result = {call};",
                 "    if (result)",
@@ -435,13 +439,16 @@ def emit(signatures):
 
 
 def load_session_cinfo_size(root):
-    """The session constructor copies HkSessionCinfo, which grows between game versions."""
-    pattern = re.compile(r"struct HkSessionCinfo\s*\{\s*\[StructLayout\(LayoutKind\.Explicit, Size = (\d+)\)\]")
-    for path in Path(root).rglob("HkSession.cs"):
+    """The session constructor copies the session cinfo, which grows between game versions."""
+    pattern = re.compile(r"struct (?:Hk)?SessionCinfo\s*\{\s*\[StructLayout\(LayoutKind\.Explicit, Size = (\d+)\)\]")
+    sizes = set()
+    for path in [*Path(root).rglob("HkSession.cs"), *Path(root).rglob("VrSession.cs")]:
         match = pattern.search(path.read_text(encoding="utf-8", errors="replace"))
         if match:
-            return int(match.group(1))
-    raise SystemExit("HkSessionCinfo layout not found in the decompiled sources")
+            sizes.add(int(match.group(1)))
+    if len(sizes) != 1:
+        raise SystemExit(f"expected one session cinfo layout in the decompiled sources, found {sorted(sizes)}")
+    return sizes.pop()
 
 
 if __name__ == "__main__":
